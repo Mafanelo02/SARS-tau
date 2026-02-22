@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TIMELESS TRADING PLATFORM</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root {
+            --bg: #0b0f19; --card: #111827; --accent: #3b82f6;
+            --danger: #ef4444; --success: #10b981; --text-dim: #94a3b8;
+            --btc: #f7931a; --eth: #627eea; --usdt: #26a17b;
+        }
+
+        body, html {
+            margin: 0; padding: 0; height: 100%;
+            font-family: 'Inter', -apple-system, sans-serif;
+            background-color: var(--bg); color: #f8fafc;
+            overflow: hidden; -webkit-tap-highlight-color: transparent;
+        }
+
+        /* --- UI OVERLAYS --- */
+        .overlay {
+            position: fixed; inset: 0; background: var(--bg);
+            display: flex; flex-direction: column; justify-content: center;
+            align-items: center; z-index: 1000; padding: 20px;
+        }
+
+        #security-alert {
+            position: fixed; top: -100px; left: 50%; transform: translateX(-50%);
+            width: 85%; background: var(--danger); color: white; padding: 12px;
+            border-radius: 8px; text-align: center; font-weight: bold; z-index: 5000;
+            transition: top 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .shake { animation: shake 0.4s; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+
+        /* --- FORM STYLING --- */
+        input, select {
+            width: 100%; padding: 14px; background: #0b0f19; border: 1px solid #334155;
+            border-radius: 8px; color: white; margin-bottom: 12px; font-size: 16px; outline: none;
+            box-sizing: border-box;
+        }
+        button { width: 100%; padding: 16px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; transition: 0.3s; }
+        .btn-primary { background: var(--accent); color: white; }
+        .btn-primary:disabled { background: #1e293b; color: #64748b; }
+
+        /* --- DASHBOARD STRUCTURE --- */
+        #dashboard { display: none; width: 100%; height: 100vh; flex-direction: column; }
+        .view-content { flex: 1; padding: 15px; display: none; overflow-y: auto; text-align: center; }
+        .view-content.active { display: block; }
+
+        .card { background: var(--card); border: 1px solid #1f2937; padding: 20px; border-radius: 16px; margin-bottom: 15px; }
+        .account-card { display: flex; justify-content: space-between; align-items: center; text-align: left; padding: 15px; border-radius: 12px; background: var(--card); border: 1px solid #1f2937; margin-bottom: 10px; }
+        .tx-item { background: var(--card); padding: 15px; margin-bottom: 10px; border-radius: 8px; border-left: 4px solid var(--danger); display: flex; justify-content: space-between; align-items: center; text-align: left; }
+
+        /* --- NAVIGATION --- */
+        nav { height: 75px; background: var(--card); display: flex; border-top: 1px solid #1f2937; padding-bottom: env(safe-area-inset-bottom); }
+        .nav-item { flex: 1; text-align: center; padding-top: 15px; color: #64748b; font-size: 0.65rem; }
+        .nav-item.active { color: var(--accent); }
+        .nav-item i { font-size: 1.3rem; display: block; margin-bottom: 4px; }
+
+        /* --- TICKER --- */
+        .ticker-wrap { background: #000; height: 30px; overflow: hidden; display: flex; align-items: center; border-bottom: 1px solid #1f2937; }
+        .ticker { display: flex; animation: ticker-move 20s linear infinite; white-space: nowrap; }
+        .ticker-item { padding: 0 25px; font-size: 0.75rem; font-weight: bold; }
+        @keyframes ticker-move { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+
+        /* --- RECEIPT MODAL --- */
+        #receipt-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 6000; justify-content: center; align-items: center; padding: 20px; }
+        .receipt-card { background: #fff; color: #000; width: 100%; max-width: 320px; padding: 25px; border-radius: 2px; font-family: 'Courier New', monospace; box-shadow: 0 0 30px rgba(0,0,0,0.5); }
+    </style>
+</head>
+<body>
+
+    <div id="security-alert"><i class="fas fa-shield-alt"></i> SECURITY ALERT: INVALID REMOTE PIN</div>
+
+    <div id="loading-screen" class="overlay">
+        <div style="width: 280px; text-align: center;">
+            <div id="loading-text" style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 12px; letter-spacing: 1px;">Initializing...</div>
+            <div style="height: 4px; background: #1e293b; border-radius: 2px; overflow: hidden;">
+                <div id="progress-bar" style="width: 0%; height: 100%; background: var(--accent); box-shadow: 0 0 10px var(--accent);"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="login-page" class="overlay" style="display:none;">
+        <div id="login-box" class="card" style="width: 85%; max-width: 350px;">
+            <h2 style="margin-top: 0; letter-spacing: 1px;">TIMELESS TRADING</h2>
+            <input type="text" id="login-name" placeholder="Full Names">
+            <input type="password" id="login-pin" placeholder="Remote PIN (18352)" maxlength="5" inputmode="numeric">
+            <button id="login-btn" class="btn-primary" disabled>LOG IN</button>
+        </div>
+    </div>
+
+    <div id="wd-loader" class="overlay" style="display:none; z-index:5500;">
+        <div style="width: 250px; text-align: center;">
+            <div id="wd-text" style="color: var(--accent); font-size: 0.8rem; margin-bottom: 10px;">Connecting...</div>
+            <div style="height: 4px; background: #1e293b;"><div id="wd-bar" style="width: 0%; height: 100%; background: var(--success);"></div></div>
+        </div>
+    </div>
+
+    <div id="receipt-modal">
+        <div class="receipt-card" id="receipt-content"></div>
+    </div>
+
+    <div id="dashboard">
+        <div class="ticker-wrap"><div class="ticker" id="price-ticker"></div></div>
+        
+        <div id="home" class="view-content active">
+            <h3 style="margin: 5px 0;">Portfolio Overview</h3>
+            <div class="card" style="background: linear-gradient(135deg, #1e293b, #0f172a);">
+                <p style="color: var(--text-dim); font-size: 0.8rem; margin: 0;">Total Balance (NZD)</p>
+                <h1 id="live-balance" style="color: var(--success); font-size: 2rem; margin: 10px 0;">$5 000 000.00</h1>
+                <canvas id="liveChart" style="width: 100%; height: 120px;"></canvas>
+            </div>
+        </div>
+
+        <div id="transfer" class="view-content">
+            <h3>Internal Accounts</h3>
+            <div class="card" style="display: flex; align-items: center; gap: 20px; padding: 15px;">
+                <canvas id="pieChart" width="100" height="100" style="width: 100px; height: 100px;"></canvas>
+                <div style="text-align: left; font-size: 0.7rem;">
+                    <div style="display: flex; align-items: center; gap: 5px;"><div style="width:10px; height:10px; background:var(--btc); border-radius:50%;"></div> BTC (45%)</div>
+                    <div style="display: flex; align-items: center; gap: 5px; margin: 5px 0;"><div style="width:10px; height:10px; background:var(--eth); border-radius:50%;"></div> ETH (35%)</div>
+                    <div style="display: flex; align-items: center; gap: 5px;"><div style="width:10px; height:10px; background:var(--usdt); border-radius:50%;"></div> USDT (20%)</div>
+                </div>
+            </div>
+
+            <div class="account-card" style="border-left: 4px solid var(--accent); background: #1e293b;">
+                <div><small style="color: var(--accent);">FIXED (24H)</small><br><b>AVAILABLE BALANCE</b></div>
+                <div style="text-align: right;"><b id="avail-bal-val">$0.00</b></div>
+            </div>
+            
+            <div class="account-card" id="card-BTC" style="border-left: 4px solid var(--btc);">
+                <div><b>BTC WALLET</b></div>
+                <div style="text-align: right;"><b id="val-BTC">$0.00</b></div>
+            </div>
+            <div class="account-card" id="card-ETH" style="border-left: 4px solid var(--eth);">
+                <div><b>ETH WALLET</b></div>
+                <div style="text-align: right;"><b id="val-ETH">$0.00</b></div>
+            </div>
+            <div class="account-card" id="card-USDT" style="border-left: 4px solid var(--usdt);">
+                <div><b>USDT WALLET</b></div>
+                <div style="text-align: right;"><b id="val-USDT">$0.00</b></div>
+            </div>
+
+            <div class="card" style="text-align: left; margin-top: 10px;">
+                <label style="font-size: 0.65rem; color: var(--text-dim);">INTERNAL SWAP</label>
+                <select id="sw-from"><option value="BTC">BTC Wallet</option><option value="ETH">ETH Wallet</option></select>
+                <select id="sw-to"><option value="USDT">USDT Wallet</option><option value="ETH">ETH Wallet</option></select>
+                <input type="number" id="sw-amt" placeholder="Amount (NZD)">
+                <button class="btn-primary" id="sw-btn" onclick="runSwap()">SWAP ASSETS</button>
+            </div>
+        </div>
+
+        <div id="withdraw" class="view-content">
+            <div id="wd-menu">
+                <h3>Withdrawal Center</h3>
+                <div class="account-card" onclick="showWDView('wd-form-box')" style="cursor: pointer;">
+                    <i class="fas fa-university" style="color: var(--success);"></i>
+                    <div><b>Withdraw Funds</b><br><small>To New Zealand Bank</small></div>
+                </div>
+                <div class="account-card" onclick="showWDView('wd-history-box')" style="cursor: pointer;">
+                    <i class="fas fa-history" style="color: var(--accent);"></i>
+                    <div><b>Recent Withdrawals</b><br><small>View Evidence</small></div>
+                </div>
+            </div>
+
+            <div id="wd-form-box" style="display: none; text-align: left;">
+                <button onclick="showWDView('wd-menu')" style="background: none; color: var(--accent); width: auto; padding: 0 0 10px 0;"><i class="fas fa-arrow-left"></i> Back</button>
+                <input type="text" id="wd-name" placeholder="Name">
+                <input type="text" id="wd-surname" placeholder="Surname">
+                
+                <select id="wd-bank" onchange="syncBank()">
+                    <option value="">Select Bank</option>
+                    <option value="ASB Bank">ASB Bank</option>
+                    <option value="ANZ">ANZ New Zealand</option>
+                    <option value="BNZ">BNZ (Bank of New Zealand)</option>
+                    <option value="Westpac">Westpac NZ</option>
+                    <option value="Kiwibank">Kiwibank</option>
+                </select>
+
+                <input type="number" id="wd-acc" placeholder="Account Number" inputmode="numeric">
+                <input type="password" id="wd-pin" placeholder="Remote PIN (18352)" maxlength="5" inputmode="numeric">
+                <input type="text" id="wd-branch" placeholder="Bank Prefix Code" readonly style="background: #1e293b; color: var(--success); font-weight: bold;">
+                <input type="number" id="wd-amt" placeholder="Amount (NZD)">
+                <button id="wd-final-btn" class="btn-primary" disabled onclick="runWithdraw()">WITHDRAW</button>
+            </div>
+
+            <div id="wd-history-box" style="display: none; text-align: left;">
+                <button onclick="showWDView('wd-menu')" style="background: none; color: var(--accent); width: auto; padding: 0 0 10px 0;"><i class="fas fa-arrow-left"></i> Back</button>
+                <div id="history-list"><p style="text-align: center; color: var(--text-dim);">No history found.</p></div>
+            </div>
+        </div>
+
+        <div id="settings" class="view-content">
+            <h3>Account Settings</h3>
+            <div class="card" onclick="location.reload()" style="color: var(--danger); border-color: var(--danger); cursor: pointer;">
+                <i class="fas fa-sign-out-alt"></i> Terminate Session
+            </div>
+        </div>
+
+        <nav>
+            <div class="nav-item active" onclick="navTo('home', this)"><i class="fas fa-home"></i>Home</div>
+            <div class="nav-item" onclick="navTo('transfer', this)"><i class="fas fa-exchange-alt"></i>Transfer</div>
+            <div class="nav-item" onclick="navTo('withdraw', this)"><i class="fas fa-wallet"></i>Withdraw</div>
+            <div class="nav-item" onclick="navTo('settings', this)"><i class="fas fa-cog"></i>Settings</div>
+        </nav>
+    </div>
+
+    <script>
+        const PIN = "18352"; 
+        
+        const NZ_BANKS = {
+            "ASB Bank": { code: "12", len: 15 },
+            "ANZ": { code: "01", len: 15 },
+            "BNZ": { code: "02", len: 15 },
+            "Westpac": { code: "03", len: 15 },
+            "Kiwibank": { code: "38", len: 15 }
+        };
+
+        let history = [];
+        let base = 5000000.00; 
+        let avail = base * 0.95;
+
+        // 1. INITIAL LOADER
+        const ldMsgs = ["Checking NZ connection quality...", "Connecting to the server...", "Synchronizing hardware-level biometric encryption..."];
+        let ldStart = Date.now();
+        function runLoader() {
+            let elap = Date.now() - ldStart;
+            let prog = Math.min((elap / 5000) * 100, 100);
+            document.getElementById('progress-bar').style.width = prog + "%";
+            document.getElementById('loading-text').innerText = ldMsgs[Math.floor(prog / 34)] || ldMsgs[2];
+            if (prog < 100) requestAnimationFrame(runLoader);
+            else { document.getElementById('loading-screen').style.display='none'; document.getElementById('login-page').style.display='flex'; }
+        }
+        runLoader();
+
+        // 2. LOGIN LOGIC
+        const lBtn = document.getElementById('login-btn');
+        const lName = document.getElementById('login-name'), lPin = document.getElementById('login-pin');
+        [lName, lPin].forEach(i => i.addEventListener('input', () => {
+            lBtn.disabled = !(lName.value.length > 2 && lPin.value.length === 5);
+        }));
+        lBtn.addEventListener('click', () => {
+            if(lPin.value === PIN) {
+                document.getElementById('login-page').style.display = 'none';
+                document.getElementById('dashboard').style.display = 'flex';
+                initDashboard();
+            } else {
+                const a = document.getElementById('security-alert');
+                a.style.top = "20px"; document.getElementById('login-box').classList.add('shake');
+                setTimeout(() => { a.style.top = "-100px"; document.getElementById('login-box').classList.remove('shake'); }, 3000);
+            }
+        });
+
+        // 3. DASHBOARD INIT
+        function initDashboard() {
+            document.getElementById('avail-bal-val').innerText = `$${avail.toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+            document.getElementById('val-BTC').innerText = `$${(avail * 0.45).toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+            document.getElementById('val-ETH').innerText = `$${(avail * 0.35).toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+            document.getElementById('val-USDT').innerText = `$${(avail * 0.20).toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+            drawPieChart(); startChart(); startTicker();
+        }
+
+        function drawPieChart() {
+            const canvas = document.getElementById('pieChart'); const ctx = canvas.getContext('2d');
+            const colors = ['#f7931a', '#627eea', '#26a17b']; const data = [0.45, 0.35, 0.20];
+            let startAngle = 0;
+            data.forEach((val, i) => {
+                ctx.fillStyle = colors[i]; ctx.beginPath(); ctx.moveTo(50, 50);
+                ctx.arc(50, 50, 48, startAngle, startAngle + (Math.PI * 2 * val));
+                ctx.fill(); startAngle += Math.PI * 2 * val;
+            });
+            ctx.fillStyle = '#111827'; ctx.beginPath(); ctx.moveTo(50, 50); ctx.arc(50, 50, 25, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // 4. BANK & WITHDRAWAL LOGIC
+        function syncBank() {
+            const bName = document.getElementById('wd-bank').value;
+            const bData = NZ_BANKS[bName];
+            const accInput = document.getElementById('wd-acc');
+            const branchInput = document.getElementById('wd-branch');
+            
+            if (bData) {
+                branchInput.value = bData.code;
+                accInput.placeholder = `NZ format: ${bData.code}-XXXX-XXXXXXX-XX`;
+                accInput.maxLength = bData.len + 2;
+            } else {
+                branchInput.value = "";
+                accInput.placeholder = "Account Number";
+            }
+            validateWD();
+        }
+
+        function validateWD() {
+            const bName = document.getElementById('wd-bank').value;
+            const bData = NZ_BANKS[bName];
+            const accVal = document.getElementById('wd-acc').value;
+            const pinVal = document.getElementById('wd-pin').value;
+            const amtVal = document.getElementById('wd-amt').value;
+
+            let isValid = true;
+            if (!bData || accVal.length < 10) isValid = false;
+            if (pinVal !== PIN) isValid = false;
+            if (!amtVal || amtVal <= 0) isValid = false;
+
+            document.getElementById('wd-final-btn').disabled = !isValid;
+        }
+        document.querySelectorAll('#wd-form-box input').forEach(e => e.addEventListener('input', validateWD));
+
+        function runWithdraw() {
+            const bnk = document.getElementById('wd-bank').value;
+            const loader = document.getElementById('wd-loader'), txt = document.getElementById('wd-text'), bar = document.getElementById('wd-bar');
+            loader.style.display = 'flex';
+            let p = 0;
+            let iv = setInterval(() => {
+                p += 2; bar.style.width = p + "%";
+                if(p < 33) txt.innerText = "Connecting to NZ server...";
+                else if(p < 66) txt.innerText = "Encrypting NZD transaction...";
+                else txt.innerText = `Finalizing with ${bnk} New Zealand...`;
+                if(p >= 100) {
+                    clearInterval(iv); loader.style.display = 'none';
+                    const data = { bank: bnk, acc: document.getElementById('wd-acc').value, amt: document.getElementById('wd-amt').value, date: new Date().toLocaleDateString(), time: new Date().toLocaleTimeString(), ref: "NZD-"+Math.floor(Math.random()*9999) };
+                    history.unshift(data); renderHistory(); showReceipt(data);
+                }
+            }, 50);
+        }
+
+        function renderHistory() {
+            document.getElementById('history-list').innerHTML = (history.length === 0) ? `<p style="text-align:center;color:var(--text-dim)">No history found.</p>` : history.map((tx, i) => `
+                <div class="tx-item" onclick="viewHistoryReceipt(${i})">
+                    <div><b>${tx.bank}</b><br><small>${tx.date} ${tx.time}</small></div>
+                    <b style="color:var(--danger)">-$${parseFloat(tx.amt).toLocaleString()}</b>
+                </div>
+            `).join('');
+        }
+
+        function showReceipt(tx) {
+            document.getElementById('receipt-content').innerHTML = `
+                <h3 style="text-align:center; margin:0;">RECEIPT</h3>
+                <p style="font-size:0.7rem; text-align:center;">REF: ${tx.ref}</p><hr>
+                <p>DATE: ${tx.date} ${tx.time}</p>
+                <p>BANK: ${tx.bank} NZ</p>
+                <p>ACC: ****${tx.acc.slice(-4)}</p>
+                <p>AMOUNT: $${parseFloat(tx.amt).toLocaleString()} NZD</p><hr>
+                <p style="color:red; font-weight:bold; font-size:0.8rem;">HOLD: NZ Tax Settlement of $4,500.00 required.</p>
+                <button onclick="document.getElementById('receipt-modal').style.display='none'" style="background:#000; color:#fff; margin-top:10px;">CLOSE</button>
+            `;
+            document.getElementById('receipt-modal').style.display = 'flex';
+        }
+        function viewHistoryReceipt(i) { showReceipt(history[i]); }
+
+        function runSwap() {
+            const b = document.getElementById('sw-btn');
+            b.disabled = true; b.innerText = "SWAPPING...";
+            setTimeout(() => { b.disabled = false; b.innerText = "SWAP ASSETS"; alert("Portfolio Rebalanced."); }, 1200);
+        }
+        function navTo(id, el) {
+            document.querySelectorAll('.view-content, .nav-item').forEach(v => v.classList.remove('active'));
+            document.getElementById(id).classList.add('active'); el.classList.add('active');
+        }
+        function showWDView(id) {
+            ['wd-menu', 'wd-form-box', 'wd-history-box'].forEach(v => document.getElementById(v).style.display = (v === id ? 'block' : 'none'));
+        }
+        function startChart() {
+            const c = document.getElementById('liveChart'), ctx = c.getContext('2d');
+            let d = Array(15).fill(50);
+            setInterval(() => {
+                let n = Math.max(20, Math.min(80, d[14] + (Math.random()-0.5)*15));
+                d.push(n); d.shift(); ctx.clearRect(0,0,c.width,c.height);
+                ctx.strokeStyle = '#10b981'; ctx.lineWidth = 4; ctx.beginPath();
+                d.forEach((v, i) => { let x=(c.width/14)*i, y=c.height-(v/100*c.height); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); });
+                ctx.stroke();
+                document.getElementById('live-balance').innerText = `$${(base + (n*1500)).toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+            }, 1000);
+        }
+        function startTicker() {
+            document.getElementById('price-ticker').innerHTML = `<div class="ticker-item">USD/NZD 1.67</div><div class="ticker-item">BTC/NZD 113,793</div>` + `<div class="ticker-item">ETH/NZD 3,291</div>`;
+        }
+    </script>
+</body>
+</html>
